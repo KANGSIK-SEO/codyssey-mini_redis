@@ -1,4 +1,7 @@
-"""Mini Redis 단위 테스트. python -m unittest test_redis"""
+"""Mini Redis 단위 테스트.
+
+실행: python -m unittest test_redis
+"""
 
 import time
 import unittest
@@ -19,8 +22,8 @@ class TestDLL(unittest.TestCase):
 
     def test_move_to_front(self):
         d = DoublyLinkedList()
-        n1 = d.insert_back("a")
-        n2 = d.insert_back("b")
+        d.insert_back("a")
+        d.insert_back("b")
         n3 = d.insert_back("c")
         d.move_to_front(n3)
         self.assertEqual(d.head.data, "c")

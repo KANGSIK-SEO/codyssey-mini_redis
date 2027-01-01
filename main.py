@@ -7,7 +7,10 @@ from structures import DoublyLinkedList, HashMap, MinHeap
 
 
 class MiniRedis:
+    """메모리 제한과 만료 시간을 지원하는 키-값 저장소."""
+
     def __init__(self):
+        """빈 저장소를 만든다. 메모리 제한은 없다."""
         # 데이터 저장: key -> (value, lru_node, expire_at_or_None)
         self.store = HashMap()
         # LRU: 가장 최근 사용 = head, 가장 오래됨 = tail
@@ -23,14 +26,18 @@ class MiniRedis:
 
     # ---- 헬퍼 ----
     def _now(self):
+        """현재 시각(초)을 반환한다."""
         return time.time()
 
     def _value_size(self, key, value):
+        """키와 값의 UTF-8 바이트 수를 더한다."""
         return len(key.encode("utf-8")) + len(value.encode("utf-8"))
 
     def _used_memory(self):
+        """저장된 모든 키와 값의 바이트 수를 더한다."""
         total = 0
-        for k in self.store.keys():
+        # store는 dict가 아니라 직접 만든 HashMap이라 keys()가 필요하다
+        for k in self.store.keys():  # noqa: SIM118
             entry = self.store.get(k)
             if entry is None:
                 continue
@@ -74,6 +81,7 @@ class MiniRedis:
                 self._delete_internal(key)
 
     def _evict_until_under_limit(self):
+        """메모리 제한 이하가 될 때까지 오래 안 쓴 키부터 지운다."""
         if self.max_memory <= 0:
             return
         while self._used_memory() > self.max_memory:
@@ -85,12 +93,16 @@ class MiniRedis:
 
     # ---- 명령어 ----
     def cmd_set(self, key, value):
+        """SET: 값을 저장한다. 제한을 넘으면 오래 안 쓴 키를 지운다."""
         # 단일 엔트리가 max_memory 초과면 OOM
         if (
             self.max_memory > 0
             and self._value_size(key, value) > self.max_memory
         ):
-            return "(error) OOM command not allowed when used_memory > 'maxmemory'"
+            return (
+                "(error) OOM command not allowed "
+                "when used_memory > 'maxmemory'"
+            )
         # 기존 엔트리 덮어쓰기 → TTL 초기화
         if self.store.contains(key):
             self._delete_internal(key)
@@ -100,6 +112,7 @@ class MiniRedis:
         return "OK"
 
     def cmd_get(self, key):
+        """GET: 값을 조회하고 최근 사용으로 표시한다. 없으면 (nil)."""
         self._drain_expired_heap()
         if self._expire_if_needed(key):
             return "(nil)"
@@ -112,6 +125,7 @@ class MiniRedis:
         return f'"{value}"'
 
     def cmd_del(self, key):
+        """DEL: 키를 지운다. 지웠으면 1, 없으면 0."""
         self._drain_expired_heap()
         # 만료된 키도 삭제 시도 시 0
         if self._expire_if_needed(key):
@@ -121,16 +135,19 @@ class MiniRedis:
         return "(integer) 0"
 
     def cmd_exists(self, key):
+        """EXISTS: 키가 있으면 1, 없으면 0."""
         self._drain_expired_heap()
         if self._expire_if_needed(key):
             return "(integer) 0"
         return "(integer) 1" if self.store.contains(key) else "(integer) 0"
 
     def cmd_dbsize(self):
+        """DBSIZE: 키 개수를 반환한다."""
         self._drain_expired_heap()
         return f"(integer) {self.store.size}"
 
     def cmd_keys(self):
+        """KEYS: 모든 키를 번호와 함께 나열한다."""
         self._drain_expired_heap()
         ks = self.store.keys()
         if not ks:
@@ -138,6 +155,7 @@ class MiniRedis:
         return "\n".join([f'{i + 1}) "{k}"' for i, k in enumerate(ks)])
 
     def cmd_config_set_maxmemory(self, bytes_str):
+        """CONFIG SET maxmemory: 메모리 제한(바이트)을 바꾼다. 0은 무제한."""
         try:
             n = int(bytes_str)
             if n < 0:
@@ -150,6 +168,7 @@ class MiniRedis:
         return "OK"
 
     def cmd_info_memory(self):
+        """INFO memory: 사용량, 제한, 제거된 키 개수를 보여준다."""
         used = self._used_memory()
         return (
             f"used_memory:{used}\n"
@@ -158,6 +177,7 @@ class MiniRedis:
         )
 
     def cmd_expire(self, key, seconds_str):
+        """EXPIRE: 만료까지 남은 초를 정한다. 0 이하면 바로 지운다."""
         try:
             secs = int(seconds_str)
         except ValueError:
@@ -169,12 +189,14 @@ class MiniRedis:
             self._delete_internal(key)
             return "(integer) 1"
         exp_at = self._now() + secs
-        # 기존 expire가 있으면 덮어씀 (heap에는 stale 엔트리로 남으나 _drain_expired_heap에서 cur_exp 확인)
+        # 기존 expire가 있으면 덮어씀 (heap에는 stale 엔트리로 남으나
+        # _drain_expired_heap에서 cur_exp 확인)
         self.expires.put(key, exp_at)
         self.ttl_heap.push((exp_at, key))
         return "(integer) 1"
 
     def cmd_ttl(self, key):
+        """TTL: 남은 초를 반환한다. 키가 없으면 -2, 만료가 없으면 -1."""
         self._drain_expired_heap()
         if self._expire_if_needed(key):
             return "(integer) -2"
@@ -204,6 +226,7 @@ Commands:
 
 
 def dispatch(redis, line):
+    """입력 한 줄을 명령어로 나눠 실행하고 결과 글을 반환한다."""
     try:
         toks = shlex.split(line)
     except ValueError as e:
@@ -211,53 +234,58 @@ def dispatch(redis, line):
     if not toks:
         return None
     head = toks[0].upper()
+    args = toks[1:]
 
-    if head == "SET":
-        if len(toks) != 3:
-            return "(error) ERR wrong number of arguments for 'SET' command"
-        return redis.cmd_set(toks[1], toks[2])
-    if head == "GET":
-        if len(toks) != 2:
-            return "(error) ERR wrong number of arguments for 'GET' command"
-        return redis.cmd_get(toks[1])
-    if head == "DEL":
-        if len(toks) != 2:
-            return "(error) ERR wrong number of arguments for 'DEL' command"
-        return redis.cmd_del(toks[1])
-    if head == "EXISTS":
-        if len(toks) != 2:
-            return "(error) ERR wrong number of arguments for 'EXISTS' command"
-        return redis.cmd_exists(toks[1])
+    # 표에서 (명령어 이름, 인자 개수, 실행 함수)를 찾는다
+    for name, arg_count, handler in _fixed_arity_commands(redis):
+        if head == name:
+            if len(args) != arg_count:
+                return (
+                    "(error) ERR wrong number of arguments "
+                    f"for '{head}' command"
+                )
+            return handler(*args)
+    return _run_special_command(redis, toks[0], args)
+
+
+def _fixed_arity_commands(redis):
+    """인자 개수를 검사하는 명령어 표. dict 금지 과제라 튜플로 만든다."""
+    return (
+        ("SET", 2, redis.cmd_set),
+        ("GET", 1, redis.cmd_get),
+        ("DEL", 1, redis.cmd_del),
+        ("EXISTS", 1, redis.cmd_exists),
+        ("EXPIRE", 2, redis.cmd_expire),
+        ("TTL", 1, redis.cmd_ttl),
+    )
+
+
+def _run_special_command(redis, name, args):
+    """인자 모양이 특별하거나 인자를 보지 않는 명령어를 실행한다."""
+    head = name.upper()
     if head == "DBSIZE":
         return redis.cmd_dbsize()
     if head == "KEYS":
         return redis.cmd_keys()
     if head == "CONFIG":
         if (
-            len(toks) == 4
-            and toks[1].upper() == "SET"
-            and toks[2].lower() == "maxmemory"
+            len(args) == 3
+            and args[0].upper() == "SET"
+            and args[1].lower() == "maxmemory"
         ):
-            return redis.cmd_config_set_maxmemory(toks[3])
+            return redis.cmd_config_set_maxmemory(args[2])
         return "(error) ERR unsupported CONFIG syntax"
     if head == "INFO":
-        if len(toks) == 2 and toks[1].lower() == "memory":
+        if len(args) == 1 and args[0].lower() == "memory":
             return redis.cmd_info_memory()
         return "(error) ERR unsupported INFO section"
-    if head == "EXPIRE":
-        if len(toks) != 3:
-            return "(error) ERR wrong number of arguments for 'EXPIRE' command"
-        return redis.cmd_expire(toks[1], toks[2])
-    if head == "TTL":
-        if len(toks) != 2:
-            return "(error) ERR wrong number of arguments for 'TTL' command"
-        return redis.cmd_ttl(toks[1])
     if head == "HELP":
         return USAGE
-    return f"(error) ERR unknown command '{toks[0]}'"
+    return f"(error) ERR unknown command '{name}'"
 
 
 def main():
+    """명령을 입력받아 실행하고 결과를 출력하기를 반복한다."""
     redis = MiniRedis()
     print("mini-redis v0.1 (HELP for commands)")
     while True:
