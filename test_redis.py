@@ -1,4 +1,5 @@
 """Mini Redis 단위 테스트. python -m unittest test_redis"""
+
 import time
 import unittest
 
@@ -9,21 +10,26 @@ from structures import DoublyLinkedList, HashMap, MinHeap
 class TestDLL(unittest.TestCase):
     def test_insert_and_traverse(self):
         d = DoublyLinkedList()
-        d.insert_back("a"); d.insert_back("b"); d.insert_back("c")
+        d.insert_back("a")
+        d.insert_back("b")
+        d.insert_back("c")
         self.assertEqual(d.size, 3)
         self.assertEqual(d.head.data, "a")
         self.assertEqual(d.tail.data, "c")
 
     def test_move_to_front(self):
         d = DoublyLinkedList()
-        n1 = d.insert_back("a"); n2 = d.insert_back("b"); n3 = d.insert_back("c")
+        n1 = d.insert_back("a")
+        n2 = d.insert_back("b")
+        n3 = d.insert_back("c")
         d.move_to_front(n3)
         self.assertEqual(d.head.data, "c")
         self.assertEqual(d.tail.data, "b")
 
     def test_remove_node(self):
         d = DoublyLinkedList()
-        n = d.insert_back("a"); d.insert_back("b")
+        n = d.insert_back("a")
+        d.insert_back("b")
         d.remove_node(n)
         self.assertEqual(d.size, 1)
         self.assertEqual(d.head.data, "b")
@@ -32,14 +38,16 @@ class TestDLL(unittest.TestCase):
 class TestHashMap(unittest.TestCase):
     def test_put_get(self):
         m = HashMap()
-        m.put("a", 1); m.put("b", 2)
+        m.put("a", 1)
+        m.put("b", 2)
         self.assertEqual(m.get("a"), 1)
         self.assertEqual(m.get("b"), 2)
         self.assertIsNone(m.get("z"))
 
     def test_overwrite(self):
         m = HashMap()
-        m.put("a", 1); m.put("a", 2)
+        m.put("a", 1)
+        m.put("a", 2)
         self.assertEqual(m.get("a"), 2)
         self.assertEqual(m.size, 1)
 
@@ -70,7 +78,9 @@ class TestMinHeap(unittest.TestCase):
 
     def test_tuple_compare(self):
         h = MinHeap()
-        h.push((3, "c")); h.push((1, "a")); h.push((2, "b"))
+        h.push((3, "c"))
+        h.push((1, "a"))
+        h.push((2, "b"))
         self.assertEqual(h.pop()[1], "a")
 
 
@@ -100,8 +110,8 @@ class TestMiniRedis(unittest.TestCase):
         self.r.cmd_set("a", "111")  # 1+3 = 4
         self.r.cmd_set("b", "222")  # 4+4 = 8
         self.r.cmd_set("c", "333")  # 8+4 = 12
-        self.r.cmd_set("d", "4444") # 12+5 = 17
-        self.r.cmd_set("e", "55555") # 17+6 = 23 → eviction
+        self.r.cmd_set("d", "4444")  # 12+5 = 17
+        self.r.cmd_set("e", "55555")  # 17+6 = 23 → eviction
         # a가 가장 오래되어 evict됨
         self.assertEqual(self.r.cmd_get("a"), "(nil)")
         self.assertEqual(self.r.evicted, 1)
@@ -143,7 +153,8 @@ class TestMiniRedis(unittest.TestCase):
         self.assertEqual(self.r.cmd_get("k"), "(nil)")
 
     def test_dbsize(self):
-        self.r.cmd_set("a", "1"); self.r.cmd_set("b", "2")
+        self.r.cmd_set("a", "1")
+        self.r.cmd_set("b", "2")
         self.assertEqual(self.r.cmd_dbsize(), "(integer) 2")
 
 

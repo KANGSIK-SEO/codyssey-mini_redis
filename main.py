@@ -3,7 +3,7 @@
 import shlex
 import time
 
-from structures import HashMap, DoublyLinkedList, MinHeap
+from structures import DoublyLinkedList, HashMap, MinHeap
 
 
 class MiniRedis:
@@ -86,7 +86,10 @@ class MiniRedis:
     # ---- 명령어 ----
     def cmd_set(self, key, value):
         # 단일 엔트리가 max_memory 초과면 OOM
-        if self.max_memory > 0 and self._value_size(key, value) > self.max_memory:
+        if (
+            self.max_memory > 0
+            and self._value_size(key, value) > self.max_memory
+        ):
             return "(error) OOM command not allowed when used_memory > 'maxmemory'"
         # 기존 엔트리 덮어쓰기 → TTL 초기화
         if self.store.contains(key):
@@ -132,7 +135,7 @@ class MiniRedis:
         ks = self.store.keys()
         if not ks:
             return "(empty array)"
-        return "\n".join([f'{i+1}) "{k}"' for i, k in enumerate(ks)])
+        return "\n".join([f'{i + 1}) "{k}"' for i, k in enumerate(ks)])
 
     def cmd_config_set_maxmemory(self, bytes_str):
         try:
@@ -148,9 +151,11 @@ class MiniRedis:
 
     def cmd_info_memory(self):
         used = self._used_memory()
-        return (f"used_memory:{used}\n"
-                f"maxmemory:{self.max_memory}\n"
-                f"evicted_keys:{self.evicted}")
+        return (
+            f"used_memory:{used}\n"
+            f"maxmemory:{self.max_memory}\n"
+            f"evicted_keys:{self.evicted}"
+        )
 
     def cmd_expire(self, key, seconds_str):
         try:
@@ -228,7 +233,11 @@ def dispatch(redis, line):
     if head == "KEYS":
         return redis.cmd_keys()
     if head == "CONFIG":
-        if len(toks) == 4 and toks[1].upper() == "SET" and toks[2].lower() == "maxmemory":
+        if (
+            len(toks) == 4
+            and toks[1].upper() == "SET"
+            and toks[2].lower() == "maxmemory"
+        ):
             return redis.cmd_config_set_maxmemory(toks[3])
         return "(error) ERR unsupported CONFIG syntax"
     if head == "INFO":
@@ -255,7 +264,8 @@ def main():
         try:
             line = input("mini-redis> ").strip()
         except (EOFError, KeyboardInterrupt):
-            print(); break
+            print()
+            break
         if not line:
             continue
         if line.lower() in ("exit", "quit"):
